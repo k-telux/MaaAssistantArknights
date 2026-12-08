@@ -1,0 +1,77 @@
+name: PR 19561 Windows verification
+
+on:
+  push:
+    branches: [verify/pr-19561-windows]
+    paths: [.github/workflows/verify-pr-19561-windows.yml]
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_SHA: a24b685361b5fefa839ce235175614fd327030eb
+
+jobs:
+  windows:
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [Debug, RelWithDebInfo]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Fetch build dependencies
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash ./.github/scripts/sync-optional-submodules.sh --init --depth 1 src/MaaUtils 3rdparty/EmulatorExtras
+          python tools/maadeps-download.py maa-x64-windows
+      - name: Build Core
+        env:
+          CONFIGURATION: ${{ matrix.config }}
+        run: |
+          git rev-parse HEAD
+          cmake --preset windows-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build "build" --target MaaCore --config $env:CONFIGURATION --parallel 2
+      - name: Build WPF
+        env:
+          CONFIGURATION: ${{ matrix.config }}
+        run: dotnet build src/MaaWpfGui/MaaWpfGui.csproj -c $env:CONFIGURATION -r win-x64 --self-contained true -p:Platform=x64
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: maa-pr19561-${{ matrix.config }}-x64
+          path: |
+            build/bin/${{ matrix.config }}/MaaCore.dll
+            build/bin/${{ matrix.config }}/MaaUtils.dll
+            build/bin/${{ matrix.config }}/MAA.dll
+          if-no-files-found: error
+          retention-days: 7
+  formatting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check changed C++ files
+        shell: bash
+        run: |
+          git diff --check 41c87240cc5ba17fd5f62b65aadaae2b6884a77a HEAD
+          python -m pip install clang-format==23.1.1
+          git diff --name-only -z 41c87240cc5ba17fd5f62b65aadaae2b6884a77a HEAD -- src/MaaCore | xargs -0 -r clang-format -i
+          git diff --exit-code
