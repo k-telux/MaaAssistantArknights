@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE_SHA: 310da0fba08e20fde4bc00d2a978d77763c62b11
+  SOURCE_SHA: b2ce0d58b173e2a8eb0610cf44eac1e2ed8dcfa1
 
 jobs:
   windows:
@@ -63,7 +63,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.SOURCE_SHA }}
-          fetch-depth: 4
+          fetch-depth: 5
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
